@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -12,6 +13,13 @@ import (
 	"github.com/karthi/jira-time-cli/internal/jira"
 	"github.com/karthi/jira-time-cli/internal/timesheet"
 )
+
+// worklogFetchConcurrency bounds how many issues' worklogs are fetched at
+// once. Most of this command's latency is N sequential round trips (one
+// ListWorklogs call per matching issue) against the Jira API, so fetching a
+// bounded number in parallel cuts wall-clock time roughly to N/concurrency
+// instead of N.
+const worklogFetchConcurrency = 6
 
 var weekLast bool
 
@@ -59,14 +67,35 @@ func myWorklogs(ctx context.Context, c *jira.Client, from, to time.Time) ([]jira
 
 	end := to.AddDate(0, 0, 1)
 	summaries := map[string]string{}
-	var mine []jira.Worklog
 	for _, is := range issues {
 		summaries[is.Key] = is.Fields.Summary
-		logs, err := c.ListWorklogs(ctx, is.Key)
-		if err != nil {
-			return nil, nil, err
+	}
+
+	type fetched struct {
+		logs []jira.Worklog
+		err  error
+	}
+	results := make([]fetched, len(issues))
+	sem := make(chan struct{}, worklogFetchConcurrency)
+	var wg sync.WaitGroup
+	for i, is := range issues {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, key string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			logs, err := c.ListWorklogs(ctx, key)
+			results[i] = fetched{logs: logs, err: err}
+		}(i, is.Key)
+	}
+	wg.Wait()
+
+	var mine []jira.Worklog
+	for _, r := range results {
+		if r.err != nil {
+			return nil, nil, r.err
 		}
-		for _, l := range logs {
+		for _, l := range r.logs {
 			st := l.StartedTime().Local()
 			if l.Author.AccountID == me.AccountID && !st.Before(from) && st.Before(end) {
 				mine = append(mine, l)

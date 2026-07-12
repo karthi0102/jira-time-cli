@@ -1,0 +1,57 @@
+version: 2
+
+project_name: jt
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: jt
+    binary: jt
+    main: .
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: jt-archive
+    formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+
+checksum:
+  name_template: "checksums.txt"
+
+nfpms:
+  - id: jt-nfpm
+    package_name: jt
+    homepage: https://github.com/karthi/jira-time-cli
+    maintainer: Karthikeyan R <karthikeyan.r@rently.com>
+    description: Worklog-first Jira time tracking CLI
+    license: MIT
+    formats:
+      - deb
+      - rpm
+    goos:
+      - linux
+
+brews:
+  - name: jt
+    repository:
+      owner: karthi0102
+      name: homebrew-tap
+    homepage: https://github.com/karthi/jira-time-cli
+    description: Worklog-first Jira time tracking CLI
+    install: |
+      bin.install "jt"
+
+release:
+  github:
+    owner: karthi0102
+    name: jira-time-cli

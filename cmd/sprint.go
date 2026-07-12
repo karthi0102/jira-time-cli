@@ -6,22 +6,42 @@ import (
 	"os"
 	"time"
 
+	"github.com/karthi/jira-time-cli/internal/cache"
 	"github.com/karthi/jira-time-cli/internal/config"
 	"github.com/karthi/jira-time-cli/internal/dates"
 	"github.com/karthi/jira-time-cli/internal/duration"
 	"github.com/karthi/jira-time-cli/internal/jira"
+	"github.com/karthi/jira-time-cli/internal/ui"
 )
 
 // mineOrUnassigned restricts sprint/board issue listings to tickets that are
 // actionable by me: mine, or free for anyone to pick up.
 const mineOrUnassigned = "(assignee = currentUser() OR assignee is EMPTY)"
 
+// sprintIssuesCacheTTL is effectively "forever" — the sprint ticket list only
+// changes when the sprint itself changes, which is infrequent. `jt ls`/`jt log`
+// always serve the cache once populated; pass --refresh to force a live pull.
+const sprintIssuesCacheTTL = 10 * 365 * 24 * time.Hour
+
+type sprintIssuesCached struct {
+	Issues      []jira.Issue
+	SprintLabel string
+}
+
 // mySprintIssues returns the active sprint's issues (mine or unassigned) for the
 // configured board, plus a plain sprint label ("" when falling back). Falls back
 // to my open issues when the board has no active sprint (kanban board, or a scrum
 // board between sprints) — a fallback notice is printed to stderr in that case.
-// Shared by `jt log` (interactive) and `jt ls`.
-func mySprintIssues(ctx context.Context, c *jira.Client, cfg *config.Config) (issues []jira.Issue, sprintLabel string, err error) {
+// Shared by `jt log` (interactive) and `jt ls`. Results are cached per board for
+// sprintIssuesCacheTTL; pass refresh=true (jt ls/log --refresh) to force a live pull.
+func mySprintIssues(ctx context.Context, c *jira.Client, cfg *config.Config, refresh bool) (issues []jira.Issue, sprintLabel string, err error) {
+	cacheKey := fmt.Sprintf("sprint-issues-%d", cfg.BoardID)
+	if !refresh {
+		if cached, ok := cache.Load[sprintIssuesCached](cacheKey, sprintIssuesCacheTTL); ok {
+			return cached.Issues, cached.SprintLabel, nil
+		}
+	}
+
 	sprint, err := c.ActiveSprint(ctx, cfg.BoardID)
 	if err == nil && sprint != nil {
 		issues, err = c.SprintIssues(ctx, sprint.ID, mineOrUnassigned)
@@ -31,6 +51,7 @@ func mySprintIssues(ctx context.Context, c *jira.Client, cfg *config.Config) (is
 		if len(issues) > 0 {
 			sprintLabel = fmt.Sprintf("%s (%s – %s)",
 				sprint.Name, sprint.StartDate.Local().Format("Jan 2"), sprint.EndDate.Local().Format("Jan 2"))
+			cache.Save(cacheKey, sprintIssuesCached{Issues: issues, SprintLabel: sprintLabel})
 			return issues, sprintLabel, nil
 		}
 	}
@@ -39,6 +60,7 @@ func mySprintIssues(ctx context.Context, c *jira.Client, cfg *config.Config) (is
 	if err != nil {
 		return nil, "", err
 	}
+	cache.Save(cacheKey, sprintIssuesCached{Issues: issues, SprintLabel: ""})
 	return issues, "", nil
 }
 
@@ -67,14 +89,14 @@ func loggedToday(ctx context.Context, c *jira.Client) (int, error) {
 // printContextSummary prints board, sprint (if any), and today's logged time —
 // shown before the issue picker in `jt log` and before the ticket list in `jt ls`.
 func printContextSummary(ctx context.Context, c *jira.Client, cfg *config.Config, sprintLabel string) {
-	fmt.Printf("Board: %s\n", cfg.BoardName)
+	fmt.Printf("Board: %s\n", ui.BoardStyle.Render(cfg.BoardName))
 	if sprintLabel != "" {
-		fmt.Printf("Sprint: %s\n", sprintLabel)
+		fmt.Printf("Sprint: %s\n", ui.BoardStyle.Render(sprintLabel))
 	} else {
 		fmt.Println("Sprint: none active")
 	}
 	if secs, err := loggedToday(ctx, c); err == nil {
-		fmt.Printf("Logged today: %s\n", duration.Format(secs))
+		fmt.Printf("Logged today: %s\n", ui.LoggedChip(duration.Format(secs), secs, cfg.ExpectedHours))
 	}
 	fmt.Println()
 }

@@ -67,7 +67,7 @@ func (c *Client) SprintIssues(ctx context.Context, sprintID int, jql string) ([]
 		q := url.Values{
 			"startAt":    {strconv.Itoa(startAt)},
 			"maxResults": {"50"},
-			"fields":     {"summary"},
+			"fields":     {"summary,issuetype"},
 		}
 		if jql != "" {
 			q.Set("jql", jql)

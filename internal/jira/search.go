@@ -9,7 +9,10 @@ type Issue struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`
 	Fields struct {
-		Summary string `json:"summary"`
+		Summary   string `json:"summary"`
+		IssueType struct {
+			Name string `json:"name"`
+		} `json:"issuetype"`
 	} `json:"fields"`
 }
 
@@ -18,7 +21,7 @@ func (c *Client) SearchJQL(ctx context.Context, jql string) ([]Issue, error) {
 	var all []Issue
 	token := ""
 	for {
-		q := url.Values{"jql": {jql}, "fields": {"summary"}, "maxResults": {"100"}}
+		q := url.Values{"jql": {jql}, "fields": {"summary,issuetype"}, "maxResults": {"100"}}
 		if token != "" {
 			q.Set("nextPageToken", token)
 		}

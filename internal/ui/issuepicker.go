@@ -50,7 +50,7 @@ func (m pickerModel) View() string {
 		if i == m.cursor {
 			cursor = "❯ "
 		}
-		line := fmt.Sprintf("%s%-12s %s", cursor, is.Key, is.Fields.Summary)
+		line := fmt.Sprintf("%s%-12s %-6s %s", cursor, is.Key, TypeTag(is.Fields.IssueType.Name), is.Fields.Summary)
 		if i == m.cursor {
 			line = accent.Render(line)
 		}

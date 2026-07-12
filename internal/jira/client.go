@@ -23,11 +23,20 @@ type Client struct {
 }
 
 func New(site, email, token string) *Client {
+	// Default transport caps MaxIdleConnsPerHost at 2, which serializes the
+	// concurrent per-issue worklog fetches in ListWorklogs callers (see
+	// myWorklogs). Raising it lets those goroutines reuse pooled keep-alive
+	// connections to the same host instead of opening fresh ones.
+	transport := &http.Transport{
+		MaxIdleConns:        20,
+		MaxIdleConnsPerHost: 10,
+		IdleConnTimeout:     90 * time.Second,
+	}
 	return &Client{
 		baseURL: strings.TrimRight(site, "/"),
 		email:   email,
 		token:   token,
-		http:    &http.Client{Timeout: 30 * time.Second},
+		http:    &http.Client{Timeout: 30 * time.Second, Transport: transport},
 	}
 }
 

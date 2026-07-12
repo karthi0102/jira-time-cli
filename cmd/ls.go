@@ -6,7 +6,11 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+
+	"github.com/karthi/jira-time-cli/internal/ui"
 )
+
+var lsRefresh bool
 
 var lsCmd = &cobra.Command{
 	Use:   "ls",
@@ -16,7 +20,7 @@ var lsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		issues, sprintLabel, err := mySprintIssues(cmd.Context(), c, cfg)
+		issues, sprintLabel, err := mySprintIssues(cmd.Context(), c, cfg, lsRefresh)
 		if err != nil {
 			return err
 		}
@@ -27,12 +31,13 @@ var lsCmd = &cobra.Command{
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
 		for _, is := range issues {
-			fmt.Fprintf(tw, "%s\t%s\n", is.Key, is.Fields.Summary)
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", is.Key, ui.TypeTag(is.Fields.IssueType.Name), is.Fields.Summary)
 		}
 		return tw.Flush()
 	},
 }
 
 func init() {
+	lsCmd.Flags().BoolVarP(&lsRefresh, "refresh", "r", false, "bypass sprint ticket cache and pull fresh from Jira")
 	rootCmd.AddCommand(lsCmd)
 }

@@ -37,3 +37,23 @@ func AskComment() (string, error) {
 	}
 	return strings.TrimSpace(line), nil
 }
+
+// AskYesNo prompts a y/n question, showing def as the capitalized default
+// (used when the user just presses enter).
+func AskYesNo(prompt string, def bool) (bool, error) {
+	hint := "[y/N]"
+	if def {
+		hint = "[Y/n]"
+	}
+	fmt.Fprintf(os.Stderr, "%s %s ", prompt, hint)
+	r := bufio.NewReader(os.Stdin)
+	line, err := r.ReadString('\n')
+	if err != nil {
+		return false, err
+	}
+	line = strings.ToLower(strings.TrimSpace(line))
+	if line == "" {
+		return def, nil
+	}
+	return line == "y" || line == "yes", nil
+}
