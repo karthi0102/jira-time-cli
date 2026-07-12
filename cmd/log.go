@@ -64,12 +64,17 @@ func logInteractive(cmd *cobra.Command) error {
 	}
 	ctx := cmd.Context()
 
-	issues, header, err := mySprintIssues(ctx, c, cfg)
+	issues, sprintLabel, err := mySprintIssues(ctx, c, cfg)
 	if err != nil {
 		return err
 	}
+	printContextSummary(ctx, c, cfg, sprintLabel)
 
-	issue, err := ui.PickIssue(header, issues)
+	pickerHeader := fmt.Sprintf("Board: %s", cfg.BoardName)
+	if sprintLabel != "" {
+		pickerHeader += " · Sprint: " + sprintLabel
+	}
+	issue, err := ui.PickIssue(pickerHeader, issues)
 	if err != nil {
 		return err
 	}

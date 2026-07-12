@@ -16,16 +16,15 @@ var lsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		issues, header, err := mySprintIssues(cmd.Context(), c, cfg)
+		issues, sprintLabel, err := mySprintIssues(cmd.Context(), c, cfg)
 		if err != nil {
 			return err
 		}
-		fmt.Println(header)
+		printContextSummary(cmd.Context(), c, cfg, sprintLabel)
 		if len(issues) == 0 {
 			fmt.Println("No tickets found.")
 			return nil
 		}
-		fmt.Println()
 		tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
 		for _, is := range issues {
 			fmt.Fprintf(tw, "%s\t%s\n", is.Key, is.Fields.Summary)
