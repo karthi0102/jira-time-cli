@@ -42,13 +42,9 @@ func mySprintIssues(ctx context.Context, c *jira.Client, cfg *config.Config) (is
 	return issues, "", nil
 }
 
-// loggedToday returns total seconds I've logged today across all issues.
-func loggedToday(ctx context.Context, c *jira.Client) (int, error) {
-	today, err := dates.Resolve("", time.Now())
-	if err != nil {
-		return 0, err
-	}
-	logs, _, err := myWorklogs(ctx, c, today, today)
+// loggedOn returns total seconds I've logged on the given day across all issues.
+func loggedOn(ctx context.Context, c *jira.Client, day time.Time) (int, error) {
+	logs, _, err := myWorklogs(ctx, c, day, day)
 	if err != nil {
 		return 0, err
 	}
@@ -57,6 +53,15 @@ func loggedToday(ctx context.Context, c *jira.Client) (int, error) {
 		total += l.TimeSpentSeconds
 	}
 	return total, nil
+}
+
+// loggedToday returns total seconds I've logged today across all issues.
+func loggedToday(ctx context.Context, c *jira.Client) (int, error) {
+	today, err := dates.Resolve("", time.Now())
+	if err != nil {
+		return 0, err
+	}
+	return loggedOn(ctx, c, today)
 }
 
 // printContextSummary prints board, sprint (if any), and today's logged time —

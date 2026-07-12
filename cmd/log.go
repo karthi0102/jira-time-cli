@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/karthi/jira-time-cli/internal/dates"
 	"github.com/karthi/jira-time-cli/internal/duration"
+	"github.com/karthi/jira-time-cli/internal/jira"
 	"github.com/karthi/jira-time-cli/internal/ui"
 )
 
@@ -50,13 +52,15 @@ var logCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stdout, "✓ Logged %s on %s (%s) [worklog %s]\n",
-			duration.Format(secs), key, dates.DayLabel(started), wl.ID)
+		printLoggedConfirmation(cmd.Context(), c, key, started, secs, wl.ID)
 		return nil
 	},
 }
 
-// logInteractive: active sprint → issue picker → date stepper → duration/comment.
+// logInteractive: date stepper first (most entries are backfilled for a prior
+// day, so the date is picked before anything else) → active sprint issue picker
+// → duration/comment. Shows logged-so-far for the picked day before asking for
+// duration, and the updated total for that day after posting.
 func logInteractive(cmd *cobra.Command) error {
 	c, cfg, err := client()
 	if err != nil {
@@ -64,21 +68,27 @@ func logInteractive(cmd *cobra.Command) error {
 	}
 	ctx := cmd.Context()
 
+	fmt.Printf("Board: %s\n\n", cfg.BoardName)
+
+	day, err := ui.PickDate(time.Now())
+	if err != nil {
+		return err
+	}
+	if secs, err := loggedOn(ctx, c, day); err == nil {
+		fmt.Printf("Logged on %s so far: %s\n\n", dates.DayLabel(day), duration.Format(secs))
+	}
+
 	issues, sprintLabel, err := mySprintIssues(ctx, c, cfg)
 	if err != nil {
 		return err
 	}
-	printContextSummary(ctx, c, cfg, sprintLabel)
-
 	pickerHeader := fmt.Sprintf("Board: %s", cfg.BoardName)
 	if sprintLabel != "" {
 		pickerHeader += " · Sprint: " + sprintLabel
+	} else {
+		pickerHeader += " · Sprint: none active"
 	}
 	issue, err := ui.PickIssue(pickerHeader, issues)
-	if err != nil {
-		return err
-	}
-	day, err := ui.PickDate(time.Now())
 	if err != nil {
 		return err
 	}
@@ -99,9 +109,19 @@ func logInteractive(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stdout, "✓ Logged %s on %s (%s) [worklog %s]\n",
-		duration.Format(secs), issue.Key, dates.DayLabel(started), wl.ID)
+	printLoggedConfirmation(ctx, c, issue.Key, started, secs, wl.ID)
 	return nil
+}
+
+// printLoggedConfirmation prints the standard "✓ Logged ..." line plus the
+// updated running total for that day, so you can see at a glance whether the
+// day is fully accounted for.
+func printLoggedConfirmation(ctx context.Context, c *jira.Client, key string, started time.Time, secs int, worklogID string) {
+	fmt.Fprintf(os.Stdout, "✓ Logged %s on %s (%s) [worklog %s]\n",
+		duration.Format(secs), key, dates.DayLabel(started), worklogID)
+	if total, err := loggedOn(ctx, c, started); err == nil {
+		fmt.Printf("Total logged on %s: %s\n", dates.DayLabel(started), duration.Format(total))
+	}
 }
 
 // resolveStarted combines --date and --at. Defaults: today + now; backdated day + 09:00.
