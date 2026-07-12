@@ -13,6 +13,15 @@ import (
 
 var accent = lipgloss.NewStyle().Bold(true)
 
+func init() {
+	// Skip lipgloss's automatic terminal background-color query (OSC 11) on first
+	// render. Some terminals/multiplexers answer it slowly or not at all, and the
+	// query response can arrive interleaved with real keypresses and desync input
+	// (arrow keys silently doing nothing). We only use Bold(), never adaptive
+	// colors, so the actual background value doesn't matter.
+	lipgloss.SetHasDarkBackground(true)
+}
+
 // ErrAborted is returned when the user cancels (esc / ctrl+c / q).
 var ErrAborted = fmt.Errorf("aborted")
 
@@ -52,7 +61,7 @@ func (m stepperModel) View() string {
 
 // PickDate runs the stepper starting at `start` (usually today).
 func PickDate(start time.Time) (time.Time, error) {
-	final, err := tea.NewProgram(stepperModel{date: start}).Run()
+	final, err := tea.NewProgram(stepperModel{date: start}, tea.WithInputTTY()).Run()
 	if err != nil {
 		return time.Time{}, err
 	}

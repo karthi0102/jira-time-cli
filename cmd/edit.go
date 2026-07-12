@@ -18,7 +18,7 @@ var (
 
 var editCmd = &cobra.Command{
 	Use:   "edit ISSUE-KEY WORKLOG-ID",
-	Short: "Edit one of your worklogs (get IDs from jt ls)",
+	Short: "Edit one of your worklogs (get IDs from jt worklogs)",
 	Args:  cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		c, _, err := client()

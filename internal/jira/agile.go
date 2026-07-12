@@ -59,7 +59,8 @@ func (c *Client) ActiveSprint(ctx context.Context, boardID int) (*Sprint, error)
 }
 
 // SprintIssues lists issues in a sprint (key + summary), paginated via startAt/total.
-func (c *Client) SprintIssues(ctx context.Context, sprintID int) ([]Issue, error) {
+// jql, if non-empty, further filters within the sprint (e.g. "assignee = currentUser()").
+func (c *Client) SprintIssues(ctx context.Context, sprintID int, jql string) ([]Issue, error) {
 	var all []Issue
 	startAt := 0
 	for {
@@ -67,6 +68,9 @@ func (c *Client) SprintIssues(ctx context.Context, sprintID int) ([]Issue, error
 			"startAt":    {strconv.Itoa(startAt)},
 			"maxResults": {"50"},
 			"fields":     {"summary"},
+		}
+		if jql != "" {
+			q.Set("jql", jql)
 		}
 		var page struct {
 			Total  int     `json:"total"`

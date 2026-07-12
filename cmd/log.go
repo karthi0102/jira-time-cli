@@ -9,7 +9,6 @@ import (
 
 	"github.com/karthi/jira-time-cli/internal/dates"
 	"github.com/karthi/jira-time-cli/internal/duration"
-	"github.com/karthi/jira-time-cli/internal/jira"
 	"github.com/karthi/jira-time-cli/internal/ui"
 )
 
@@ -65,24 +64,9 @@ func logInteractive(cmd *cobra.Command) error {
 	}
 	ctx := cmd.Context()
 
-	var issues []jira.Issue
-	header := ""
-	sprint, err := c.ActiveSprint(ctx, cfg.BoardID)
-	if err == nil && sprint != nil {
-		header = fmt.Sprintf("Sprint: %s (%s – %s) · board %s",
-			sprint.Name, sprint.StartDate.Local().Format("Jan 2"), sprint.EndDate.Local().Format("Jan 2"), cfg.BoardName)
-		issues, err = c.SprintIssues(ctx, sprint.ID)
-		if err != nil {
-			return err
-		}
-	}
-	if len(issues) == 0 { // no active sprint, kanban board, or empty sprint → assigned fallback
-		fmt.Fprintln(os.Stderr, "No active sprint on board — showing your open issues instead.")
-		header = fmt.Sprintf("My open issues · board %s", cfg.BoardName)
-		issues, err = c.SearchJQL(ctx, "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC")
-		if err != nil {
-			return err
-		}
+	issues, header, err := mySprintIssues(ctx, c, cfg)
+	if err != nil {
+		return err
 	}
 
 	issue, err := ui.PickIssue(header, issues)

@@ -64,7 +64,7 @@ func PickIssue(header string, issues []jira.Issue) (jira.Issue, error) {
 	if len(issues) == 0 {
 		return jira.Issue{}, fmt.Errorf("no issues to pick from")
 	}
-	final, err := tea.NewProgram(pickerModel{header: header, issues: issues}).Run()
+	final, err := tea.NewProgram(pickerModel{header: header, issues: issues}, tea.WithInputTTY()).Run()
 	if err != nil {
 		return jira.Issue{}, err
 	}
