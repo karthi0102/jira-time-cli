@@ -77,9 +77,73 @@ expected-hours target — never the token). Cache lives alongside it at
 | `jt rm KEY WORKLOG-ID [--yes]` | Delete a worklog. |
 | `jt board` | Show/switch the configured board. |
 | `jt auth` | (Re-)connect to Jira and pick a board. |
+| `jt meetings [today\|yesterday\|YYYY-MM-DD]` | Match the day's Google Calendar meetings to sprint tickets and log them in one confirm. |
+| `jt meetings init` | Write a starter `meetings.json` and print today's meetings + current sprint tickets to help write rules. |
 
 Date flags accept `today`, `yesterday`, or `YYYY-MM-DD`. Backdated entries
 default to a 09:00 start unless `--at HH:MM` is given.
+
+## Meeting → ticket sync (`jt meetings`)
+
+Logs meeting time straight from your Google Calendar, without looking up ticket
+IDs by hand.
+
+**Requires:** the `gws` (Google Workspace CLI) binary installed and
+authenticated (`gws calendar events list ...` must work) — `jt` never talks
+to Google directly, it shells out to `gws` for calendar access.
+
+**Setup:**
+
+```
+jt meetings init
+```
+
+Writes `~/.config/jt/meetings.json` and prints your current sprint tickets and
+today's meetings, so you can see what to write rules against.
+
+**Config format** (`~/.config/jt/meetings.json`):
+
+```json
+{
+  "rules": [
+    { "match": "standup|retro|planning|refinement", "ticket": "Sprint Ceremonies" },
+    { "match": "1:1|one on one",                    "ticket": "Meetings" },
+    { "match": ".*",                                "ticket": "Meetings" }
+  ],
+  "round_to_minutes": 15,
+  "skip_declined": true
+}
+```
+
+- `match` — case-insensitive regex tested against the meeting title. First
+  matching rule wins, so order matters.
+- `ticket` — case-insensitive **substring of a sprint ticket's summary**, not
+  a ticket key. Resolved against the current sprint at runtime (same cache as
+  `jt ls`), so the pattern keeps working after the ticket ID changes next
+  sprint. If a pattern matches several tickets, the one with the shortest
+  summary wins (and a warning is printed).
+- `round_to_minutes` — round each meeting's duration up to this granularity
+  (0 disables rounding; edit the file directly to set it, since `jt meetings
+  init` always writes a positive default).
+- `skip_declined` — drop meetings you declined (same caveat: edit the file
+  directly to set this to `false`).
+
+**Usage:**
+
+```
+jt meetings            # today
+jt meetings yesterday
+jt meetings 2026-07-10
+jt meetings --refresh   # bypass the sprint ticket cache
+```
+
+Prints a review table (time, meeting, matched ticket, duration, status —
+`ok` / `unmatched` / `already logged`), then a single `y/N` confirm logs every
+`ok` row as a worklog with the meeting title as the comment. Meetings with no
+matching rule or no matching sprint ticket show as `unmatched` and are
+skipped — nothing partial gets logged. A meeting is `already logged` (and
+skipped) if a worklog with that exact title already exists on the same ticket
+that day, so re-running `jt meetings` is always safe.
 
 ## Sprint ticket caching
 
