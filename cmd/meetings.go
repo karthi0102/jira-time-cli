@@ -165,7 +165,58 @@ func plural(n int, one, many string) string {
 	return many
 }
 
+var meetingsInitCmd = &cobra.Command{
+	Use:   "init",
+	Short: "Write a starter meetings.json and show today's meetings + sprint tickets",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		p, err := meetings.Path()
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(p); err == nil {
+			return fmt.Errorf("%s already exists — edit it directly", p)
+		}
+		starter := &meetings.Config{
+			Rules: []meetings.Rule{
+				{Match: "standup|retro|planning|refinement", Ticket: "Sprint Ceremonies"},
+				{Match: ".*", Ticket: "Meetings"},
+			},
+			RoundToMinutes: 15,
+			SkipDeclined:   true,
+		}
+		if err := starter.Save(); err != nil {
+			return err
+		}
+		fmt.Printf("Wrote starter config: %s\nEdit rules to match your meeting titles and sprint ticket summaries.\n\n", p)
+
+		// Best-effort context to help author rules — failures here don't fail init.
+		ctx := cmd.Context()
+		if c, cfg, err := client(); err == nil {
+			if issues, _, err := mySprintIssues(ctx, c, cfg, false); err == nil {
+				fmt.Println("Current sprint tickets:")
+				for _, is := range issues {
+					fmt.Printf("  %s  %s\n", is.Key, is.Fields.Summary)
+				}
+				fmt.Println()
+			}
+		}
+		if day, err := dates.Resolve("", time.Now()); err == nil {
+			if evs, err := gcal.DayEvents(ctx, day, true); err == nil {
+				fmt.Println("Today's meetings:")
+				for _, ev := range evs {
+					fmt.Printf("  %s  %s\n", ev.Start.Format("15:04"), ev.Title)
+				}
+			} else {
+				fmt.Fprintf(os.Stderr, "note: could not list today's meetings: %v\n", err)
+			}
+		}
+		return nil
+	},
+}
+
 func init() {
 	meetingsCmd.Flags().BoolVarP(&meetingsRefresh, "refresh", "r", false, "bypass sprint ticket cache and pull fresh from Jira")
+	meetingsCmd.AddCommand(meetingsInitCmd)
 	rootCmd.AddCommand(meetingsCmd)
 }
